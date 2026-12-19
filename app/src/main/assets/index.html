@@ -1,0 +1,417 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>HAR 抓包分析器 · 本地版</title>
+<style>
+  :root{
+    --bg:#0f1216; --panel:#171b21; --panel2:#1e232b; --line:#2a313b;
+    --text:#e6ebf1; --muted:#93a0ad; --accent:#4c9aff; --green:#35c475;
+    --blue:#5aa9ff; --orange:#f0a13a; --red:#ef5b66; --chip:#242b34;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--text);font-family:-apple-system,"Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif;font-size:14px;line-height:1.5}
+  button{font:inherit;cursor:pointer}
+  header{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  header .title{font-size:17px;font-weight:700}
+  header .sub{color:var(--muted);font-size:12px}
+  .spacer{flex:1}
+  .btn{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:7px 13px}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  .btn:hover{filter:brightness(1.15)}
+  .note{font-size:12px;color:var(--muted)}
+  #empty{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:80px 20px}
+  .drop{border:2px dashed var(--line);border-radius:16px;padding:48px 36px;text-align:center;color:var(--muted);max-width:560px;width:100%}
+  .drop.drag{border-color:var(--accent);color:var(--accent)}
+  .drop h2{color:var(--text);margin-bottom:8px;font-size:18px}
+  #stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;padding:16px 20px 0}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:14px}
+  .card .num{font-size:22px;font-weight:700}
+  .card .lbl{color:var(--muted);font-size:12px;margin-top:2px}
+  #filters{display:flex;flex-wrap:wrap;gap:10px;padding:16px 20px;align-items:center}
+  #filters input[type=text],#filters select{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:8px;padding:7px 10px}
+  #filters input[type=text]{min-width:220px}
+  .chk{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:13px}
+  main{display:grid;grid-template-columns:1fr 460px;gap:14px;padding:0 20px 20px;height:calc(100vh - 220px)}
+  @media(max-width:960px){main{grid-template-columns:1fr;height:auto}}
+  .table-wrap{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:auto}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th,td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+  th{color:var(--muted);font-weight:600;position:sticky;top:0;background:var(--panel);z-index:1}
+  td.url{white-space:normal;max-width:380px;word-break:break-all}
+  tr.row{cursor:pointer}
+  tr.row:hover{background:var(--panel2)}
+  tr.row.active{background:#233043}
+  .method{font-weight:700;font-size:12px}
+  .m-GET{color:var(--blue)} .m-POST{color:var(--green)} .m-PUT{color:var(--orange)} .m-DELETE{color:var(--red)} .m-PATCH{color:#b58cff}
+  .st-2{color:var(--green)} .st-3{color:var(--blue)} .st-4{color:var(--orange)} .st-5{color:var(--red)}
+  .chip{display:inline-block;background:var(--chip);border-radius:6px;padding:1px 7px;font-size:11px;color:var(--muted);margin-right:4px}
+  .tag{display:inline-block;border-radius:6px;padding:1px 7px;font-size:11px;margin-right:4px;background:#3a2a1d;color:var(--orange)}
+  .tag.sens{background:#3a1f24;color:var(--red)}
+  #detail{background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:auto;display:flex;flex-direction:column}
+  #detail .d-head{padding:14px 16px;border-bottom:1px solid var(--line)}
+  #detail .d-url{word-break:break-all;font-size:13px;margin-top:6px}
+  .tabs{display:flex;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line)}
+  .tab{background:none;border:none;color:var(--muted);padding:6px 10px;border-radius:7px}
+  .tab.on{background:var(--panel2);color:var(--text)}
+  .d-body{padding:14px 16px;overflow:auto}
+  .kv{display:grid;grid-template-columns:130px 1fr;gap:6px 12px;font-size:13px;margin-bottom:12px}
+  .kv .k{color:var(--muted)}
+  pre{background:#0b0e11;border:1px solid var(--line);border-radius:8px;padding:10px;font-size:12px;overflow:auto;white-space:pre-wrap;word-break:break-all}
+  .row-actions{display:flex;gap:8px;margin-top:10px}
+  .empty-d{color:var(--muted);padding:40px;text-align:center}
+  .badge-sens{background:#3a1f24;color:var(--red);border-radius:6px;padding:2px 8px;font-size:12px}
+  .bar{height:6px;border-radius:4px;background:var(--panel2);overflow:hidden}
+  .bar i{display:block;height:100%;background:var(--accent)}
+  .host-row{display:flex;align-items:center;gap:10px;margin:8px 0;font-size:12px}
+  .host-row .h{width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+</style>
+</head>
+<body>
+
+<header>
+  <div>
+    <div class="title">HAR 抓包分析器</div>
+    <div class="note">本地离线解析 · 数据不上传 · 兼容 HAR / Reqable 导出</div>
+  </div>
+  <div class="spacer"></div>
+  <button class="btn primary" id="btn-open">导入抓包文件</button>
+  <button class="btn" id="btn-json" disabled>导出 JSON</button>
+  <button class="btn" id="btn-csv" disabled>导出 CSV</button>
+  <input type="file" id="file" accept=".har,.json,application/json" hidden>
+</header>
+
+<div id="empty">
+  <div class="drop" id="drop">
+    <h2>拖入 HAR 文件，或点击选择</h2>
+    <div>支持浏览器 F12 网络面板导出的 HAR、Reqable 导出的 JSON 列表</div>
+    <div style="margin-top:14px;color:var(--accent)">所有解析都在本机浏览器完成，文件不会上传</div>
+  </div>
+</div>
+
+<div id="stats" style="display:none">
+  <div class="card"><div class="num" id="st-total">0</div><div class="lbl">总请求</div></div>
+  <div class="card"><div class="num" id="st-host">0</div><div class="lbl">主机数</div></div>
+  <div class="card"><div class="num" id="st-method">0</div><div class="lbl">方法种类</div></div>
+  <div class="card"><div class="num" id="st-susp">0</div><div class="lbl">可疑接口</div></div>
+  <div class="card"><div class="num" id="st-sens">0</div><div class="lbl">含敏感信息</div></div>
+</div>
+
+<div id="filters" style="display:none">
+  <input type="text" id="f-kw" placeholder="URL / 参数关键字搜索…">
+  <select id="f-host"><option value="">全部主机</option></select>
+  <select id="f-method"><option value="">全部方法</option></select>
+  <select id="f-status">
+    <option value="">全部状态码</option>
+    <option value="2">2xx 成功</option>
+    <option value="3">3xx 跳转</option>
+    <option value="4">4xx 客户端错误</option>
+    <option value="5">5xx 服务端错误</option>
+  </select>
+  <select id="f-mime"><option value="">全部类型</option></select>
+  <label class="chk"><input type="checkbox" id="f-params"> 仅带参数接口</label>
+  <label class="chk"><input type="checkbox" id="f-susp"> 仅可疑接口</label>
+  <span class="note" id="f-count"></span>
+</div>
+
+<main id="main" style="display:none">
+  <div class="table-wrap">
+    <table>
+      <thead><tr>
+        <th>#</th><th>方法</th><th>状态</th><th>主机 / 路径</th><th>参数</th><th>类型</th><th>大小</th><th>标记</th>
+      </tr></thead>
+      <tbody id="tbody"></tbody>
+    </table>
+  </div>
+  <div id="detail">
+    <div class="empty-d">点击左侧任意请求查看详情</div>
+  </div>
+</main>
+
+<script>
+let ENTRIES = [];
+let FILTERED = [];
+let SELECTED = null;
+
+const SUSP_PATTERNS = [
+  {re:/login|signin|sign-in|auth|captcha|register|signup/i, tag:'认证类'},
+  {re:/admin|manage|backend|console|dashboard/i, tag:'管理类'},
+  {re:/user|account|profile|member|vip|order|id|uid|accountid/i, tag:'身份对象'},
+  {re:/upload|file|download|attach|image|avatar|export/i, tag:'文件类'},
+  {re:/search|detail|info|list|query|get/i, tag:'查询类'},
+  {re:/delete|remove|update|edit|modify|pay|charge|balance|password|reset/i, tag:'高危动作'},
+];
+const SENS_KEYS = /authorization|bearer|token|apikey|api_key|api-key|secret|password|passwd|sessionid|session|cookie|x-xsrf|csrf/i;
+
+function decodeBody(text, encoding){
+  if(!text) return '';
+  if(encoding && encoding.toLowerCase()==='base64'){
+    try{ const bin=atob(text); const bytes=new Uint8Array(bin.length);
+      for(let i=0;i<bin.length;i++) bytes[i]=bin.charCodeAt(i);
+      return new TextDecoder('utf-8',{fatal:false}).decode(bytes);
+    }catch(e){ return '[base64 解码失败] '+text.slice(0,200); }
+  }
+  return text;
+}
+
+function flattenKeys(obj, prefix='', out=new Set()){
+  if(obj===null||typeof obj!=='object') return out;
+  for(const k of Object.keys(obj)){
+    const key=prefix?prefix+'.'+k:k;
+    out.add(k);
+    if(obj[k]!==null&&typeof obj[k]==='object') flattenKeys(obj[k],key,out);
+  }
+  return out;
+}
+
+function normEntry(e, idx){
+  const req=e.request||{}, resp=e.response||{};
+  const url=req.url||'';
+  let u=null; try{u=new URL(url)}catch(_){}
+  const host=u?u.hostname:'-';
+  const path=u?u.pathname:url;
+  const method=(req.method||'-').toUpperCase();
+  const status=resp.status!=null?resp.status:'-';
+  const mime=(resp.content&&resp.content.mimeType)||'-';
+  const size=(resp.content&&resp.content.size)||0;
+  const query=[...(u?u.searchParams.entries():[])].map(([k,v])=>({k,v}));
+  const pd=req.postData||{};
+  const reqBody=pd.text||'';
+  const postParams=(pd.params||[]).map(p=>({k:p.name,v:p.value}));
+  let bodyKeys=[];
+  try{
+    if(reqBody.trim().startsWith('{')) bodyKeys=[...flattenKeys(JSON.parse(reqBody))];
+  }catch(_){}
+  const paramKeys=[...new Set([...query.map(q=>q.k),...postParams.map(p=>p.k),...bodyKeys])];
+  const respBody=decodeBody(resp.content&&resp.content.text, resp.content&&resp.content.encoding);
+  const reqHeaders=(req.headers||[]).map(h=>({k:h.name,v:h.value}));
+  const respHeaders=(resp.headers||[]).map(h=>({k:h.name,v:h.value}));
+  const hay=(path+' '+url+' '+paramKeys.join(' ')).toLowerCase();
+  const tags=[];
+  for(const p of SUSP_PATTERNS){ if(p.re.test(hay)) tags.push(p.tag); }
+  const allText=JSON.stringify({reqHeaders,reqBody,respHeaders,respBody}).toLowerCase();
+  const sens=SENS_KEYS.test(allText);
+  return {idx,method,status,url,host,path,mime,size,query,postParams,paramKeys,reqBody,respBody,reqHeaders,respHeaders,tags,sens,time:req.startedDateTime||''};
+}
+
+function parseRaw(raw){
+  let list;
+  if(Array.isArray(raw)) list=raw;
+  else if(raw.log&&Array.isArray(raw.log.entries)) list=raw.log.entries;
+  else throw new Error('不是有效的 HAR 文件（缺少 log.entries）');
+  ENTRIES=list.map(normEntry);
+}
+
+function applyFilters(){
+  const kw=document.getElementById('f-kw').value.trim().toLowerCase();
+  const host=document.getElementById('f-host').value;
+  const method=document.getElementById('f-method').value;
+  const status=document.getElementById('f-status').value;
+  const mime=document.getElementById('f-mime').value;
+  const paramsOnly=document.getElementById('f-params').checked;
+  const suspOnly=document.getElementById('f-susp').checked;
+  FILTERED=ENTRIES.filter(x=>{
+    if(kw&&!x.url.toLowerCase().includes(kw)&&!x.paramKeys.join(',').toLowerCase().includes(kw)) return false;
+    if(host&&x.host!==host) return false;
+    if(method&&x.method!==method) return false;
+    if(status&&String(x.status).charAt(0)!==status) return false;
+    if(mime&&x.mime!==mime) return false;
+    if(paramsOnly&&x.paramKeys.length===0) return false;
+    if(suspOnly&&x.tags.length===0) return false;
+    return true;
+  });
+  renderTable();
+  document.getElementById('f-count').textContent=`显示 ${FILTERED.length} / ${ENTRIES.length} 条`;
+}
+
+function statusCls(s){ const c=String(s).charAt(0); return 'st-'+c; }
+function fmtSize(n){ if(!n) return '0'; if(n<1024) return n+'B'; if(n<1048576) return (n/1024).toFixed(1)+'KB'; return (n/1048576).toFixed(1)+'MB'; }
+
+function renderTable(){
+  const tb=document.getElementById('tbody');
+  tb.innerHTML='';
+  for(const x of FILTERED){
+    const tr=document.createElement('tr');
+    tr.className='row'+(SELECTED===x.idx?' active':'');
+    const tagsHtml=x.tags.map(t=>`<span class="tag">${t}</span>`).join('');
+    const sensHtml=x.sens?'<span class="tag sens">敏感信息</span>':'';
+    tr.innerHTML=`
+      <td>${x.idx}</td>
+      <td><span class="method m-${x.method}">${x.method}</span></td>
+      <td class="${statusCls(x.status)}">${x.status}</td>
+      <td class="url"><div class="note">${x.host}</div>${x.path}</td>
+      <td>${x.paramKeys.length?`<span class="chip">${x.paramKeys.slice(0,4).join(',')}${x.paramKeys.length>4?'…':''}</span>`:'—'}</td>
+      <td class="note">${x.mime.split(';')[0]}</td>
+      <td class="note">${fmtSize(x.size)}</td>
+      <td>${tagsHtml}${sensHtml}</td>`;
+    tr.onclick=()=>{SELECTED=x.idx;renderTable();renderDetail(x);};
+    tb.appendChild(tr);
+  }
+}
+
+function renderStats(){
+  const hosts=new Set(ENTRIES.map(x=>x.host));
+  const methods=new Set(ENTRIES.map(x=>x.method));
+  const susp=ENTRIES.filter(x=>x.tags.length).length;
+  const sens=ENTRIES.filter(x=>x.sens).length;
+  document.getElementById('st-total').textContent=ENTRIES.length;
+  document.getElementById('st-host').textContent=hosts.size;
+  document.getElementById('st-method').textContent=methods.size;
+  document.getElementById('st-susp').textContent=susp;
+  document.getElementById('st-sens').textContent=sens;
+  fillSelect('f-host',[...hosts].sort());
+  fillSelect('f-method',[...methods].sort());
+  fillSelect('f-mime',[...new Set(ENTRIES.map(x=>x.mime))].sort());
+}
+
+function fillSelect(id, vals){
+  const sel=document.getElementById(id);
+  const cur=sel.value;
+  sel.innerHTML='<option value="">'+(id==='f-host'?'全部主机':id==='f-method'?'全部方法':id==='f-mime'?'全部类型':'')+'</option>';
+  for(const v of vals){ const o=document.createElement('option'); o.value=v; o.textContent=v; sel.appendChild(o); }
+  sel.value=cur;
+}
+
+function pretty(body){
+  if(!body) return '(无响应体)';
+  const t=body.trim();
+  if(t.startsWith('{')||t.startsWith('[')){
+    try{ return JSON.stringify(JSON.parse(t),null,2); }catch(_){}
+  }
+  return body;
+}
+
+function renderDetail(x){
+  const d=document.getElementById('detail');
+  const headers=(arr)=>arr.length?`<div class="kv">${arr.map(h=>`<div class="k">${h.k}</div><div>${escapeHtml(h.v)}</div>`).join('')}</div>`:'<div class="note">无</div>';
+  function bodyHtml(){
+    return `
+      <div class="tabs">
+        <button class="tab on" data-t="req">请求</button>
+        <button class="tab" data-t="resp">响应</button>
+      </div>
+      <div class="d-body">
+        <div class="kv">
+          <div class="k">方法</div><div>${x.method}</div>
+          <div class="k">状态码</div><div class="${statusCls(x.status)}">${x.status}</div>
+          <div class="k">类型</div><div>${x.mime}</div>
+          <div class="k">大小</div><div>${fmtSize(x.size)}</div>
+          <div class="k">参数</div><div>${x.paramKeys.join(', ')||'—'}</div>
+        </div>
+        <div id="pane-req">
+          <h4 style="margin:10px 0 6px;color:var(--muted)">请求头</h4>
+          ${headers(x.reqHeaders)}
+          <h4 style="margin:10px 0 6px;color:var(--muted)">Query 参数</h4>
+          ${x.query.length?headers(x.query):'<div class="note">无</div>'}
+          <h4 style="margin:10px 0 6px;color:var(--muted)">请求体</h4>
+          <pre>${escapeHtml(pretty(x.reqBody))}</pre>
+          <div class="row-actions">
+            <button class="btn" data-copy="curl">复制 cURL</button>
+            <button class="btn" data-copy="reqbody">复制请求体</button>
+          </div>
+        </div>
+        <div id="pane-resp" style="display:none">
+          <h4 style="margin:10px 0 6px;color:var(--muted)">响应头</h4>
+          ${headers(x.respHeaders)}
+          <h4 style="margin:10px 0 6px;color:var(--muted)">响应体</h4>
+          <pre>${escapeHtml(pretty(x.respBody))}</pre>
+          <div class="row-actions"><button class="btn" data-copy="respbody">复制响应体</button></div>
+        </div>
+      </div>`;
+  }
+  d.innerHTML=`
+    <div class="d-head">
+      <div class="kv" style="margin-bottom:0">
+        <div class="k">请求 #${x.idx}</div>
+        <div>${x.tags.map(t=>`<span class="tag">${t}</span>`).join(' ')} ${x.sens?'<span class="badge-sens">含敏感信息</span>':''}</div>
+      </div>
+      <div class="d-url">${escapeHtml(x.url)}</div>
+    </div>
+    ${bodyHtml()}`;
+  d.querySelectorAll('.tab').forEach(b=>b.onclick=()=>{
+    d.querySelectorAll('.tab').forEach(t=>t.classList.remove('on'));
+    b.classList.add('on');
+    const t=b.dataset.t;
+    document.getElementById('pane-req').style.display=t==='req'?'':'none';
+    document.getElementById('pane-resp').style.display=t==='resp'?'':'none';
+  });
+  d.querySelectorAll('[data-copy]').forEach(b=>b.onclick=()=>{
+    let text='';
+    if(b.dataset.copy==='curl') text=buildCurl(x);
+    if(b.dataset.copy==='reqbody') text=x.reqBody;
+    if(b.dataset.copy==='respbody') text=x.respBody;
+    copyText(text); b.textContent='已复制'; setTimeout(()=>b.textContent='复制 '+(b.dataset.copy==='curl'?'cURL':b.dataset.copy==='reqbody'?'请求体':'响应体'),1200);
+  });
+}
+
+function buildCurl(x){
+  let c=`curl -X ${x.method} '${x.url}'`;
+  for(const h of x.reqHeaders){ if(/^host$/i.test(h.k)) continue; c+=`\n  -H '${h.k}: ${h.v.replace(/'/g,"'\\''")}'`; }
+  if(x.reqBody) c+=`\n  --data-raw '${x.reqBody.replace(/'/g,"'\\''")}'`;
+  return c;
+}
+
+function escapeHtml(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+function copyText(t){ navigator.clipboard&&navigator.clipboard.writeText(t); }
+
+function loadFile(file){
+  const reader=new FileReader();
+  reader.onload=()=>{
+    try{
+      const raw=JSON.parse(reader.result);
+      parseRaw(raw);
+      SELECTED=null;
+      document.getElementById('empty').style.display='none';
+      document.getElementById('stats').style.display='grid';
+      document.getElementById('filters').style.display='flex';
+      document.getElementById('main').style.display='grid';
+      document.getElementById('btn-json').disabled=false;
+      document.getElementById('btn-csv').disabled=false;
+      renderStats(); applyFilters();
+    }catch(e){ alert('解析失败：'+e.message); }
+  };
+  reader.readAsText(file);
+}
+
+function exportJSON(){
+  const out={generatedAt:new Date().toISOString(),summary:{
+    total:ENTRIES.length, hosts:new Set(ENTRIES.map(x=>x.host)).size,
+    suspicious:ENTRIES.filter(x=>x.tags.length).length, sensitive:ENTRIES.filter(x=>x.sens).length
+  },requests:FILTERED.map(x=>({index:x.idx,method:x.method,status:x.status,host:x.host,path:x.path,params:x.paramKeys,mime:x.mime,size:x.size,tags:x.tags,sensitive:x.sens,url:x.url}))};
+  download('har-analysis.json',JSON.stringify(out,null,2),'application/json');
+}
+
+function exportCSV(){
+  const head=['#','方法','状态码','主机','路径','参数','MIME','大小','可疑标记','敏感信息'];
+  const lines=[head.join(',')];
+  for(const x of FILTERED){
+    const row=[x.idx,x.method,x.status,x.host,x.path,x.paramKeys.join('|'),x.mime,x.size,x.tags.join('|'),x.sens?'是':'否'];
+    lines.push(row.map(csvEsc).join(','));
+  }
+  download('har-requests.csv','\ufeff'+lines.join('\n'),'text/csv');
+}
+function csvEsc(s){ s=String(s??''); return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s; }
+function download(name,content,type){
+  const blob=new Blob([content],{type}); const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob); a.download=name; a.click(); URL.revokeObjectURL(a.href);
+}
+
+document.getElementById('btn-open').onclick=()=>document.getElementById('file').click();
+document.getElementById('file').onchange=e=>{ if(e.target.files[0]) loadFile(e.target.files[0]); };
+document.getElementById('btn-json').onclick=exportJSON;
+document.getElementById('btn-csv').onclick=exportCSV;
+
+const drop=document.getElementById('drop');
+['dragover','dragenter'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('drag');}));
+['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('drag');}));
+drop.addEventListener('drop',e=>{ const f=e.dataTransfer.files[0]; if(f) loadFile(f); });
+
+['f-kw','f-host','f-method','f-status','f-mime'].forEach(id=>{
+  document.getElementById(id).addEventListener('input',applyFilters);
+});
+document.getElementById('f-params').onchange=applyFilters;
+document.getElementById('f-susp').onchange=applyFilters;
+</script>
+</body>
+</html>
